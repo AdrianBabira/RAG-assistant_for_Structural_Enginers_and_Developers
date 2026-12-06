@@ -1,0 +1,45 @@
+# ============================================================
+# RAG System for Building Codes — direct dependencies
+# ============================================================
+# Install order:
+#   1. PyTorch with CUDA (see README.md)
+#      pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu121
+#   2. This file
+#      pip install -r requirements.txt
+#
+# For exact reproducibility, use requirements-lock.txt instead.
+# ============================================================
+
+# --- PDF parsing ---
+docling>=2.50.0,<3.0
+docling-core>=2.20.0,<3.0
+
+# --- ML stack (pinned to tested versions) ---
+transformers==4.51.3          # 5.x requires torch>=2.6
+sentence-transformers==3.4.0   # 6.x requires transformers>=5
+datasets==5.0.1                # 5.1+ requires huggingface_hub>=1.5
+huggingface_hub>=0.30,<1.0
+accelerate>=0.30,<1.0
+llama-cpp-python>=0.3.0,<0.4   # 0.4 API changed
+
+# --- Search ---
+faiss-cpu>=1.8.0,<2.0
+rank-bm25>=0.2.2,<0.3
+
+# --- LLM client (official, verified 2026-12-02) ---
+openai>=1.0.0                  # tested with 3.62.2
+
+# --- Evaluation (optional) ---
+ragas>=0.2.0,<0.5
+langchain-openai>=0.1.0
+
+# --- Utilities ---
+numpy>=1.26,<3
+pypdf>=4.0
+tqdm>=4.0
+
+# NOTE: torch is NOT listed here.
+# Install separately with CUDA:
+#   pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu121
+# Reason: PyPI doesn't host CUDA builds under plain `torch`,
+# and platform-specific index URLs differ between OS.
