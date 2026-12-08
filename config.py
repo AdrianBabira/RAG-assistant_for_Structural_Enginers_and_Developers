@@ -59,8 +59,8 @@ STRATA_API_KEY = os.getenv(
 #     "STRATA_MODEL",
 #     "qwen3.8-flash-next-iq3_xxs"
 # )
-STRATA_MODEL = os.getenv("STRATA_MODEL", "qwen3.8-flash-next-iq3_s")
-# STRATA_MODEL = os.getenv("STRATA_MODEL", "qwen3.6-35b-a3b-q8_0")
+# STRATA_MODEL = os.getenv("STRATA_MODEL", "qwen3.8-flash-next-iq3_s")
+STRATA_MODEL = os.getenv("STRATA_MODEL", "qwen3.6-35b-a3b-q8_0")
 
 # --- Chunking parameters ---
 
@@ -83,8 +83,8 @@ RERANK_TOP_N = 8
 
 # --- Generation parameters ---
 
-LLM_TEMPERATURE = 0.1
-LLM_MAX_TOKENS = 2048
+LLM_TEMPERATURE = 0.2
+LLM_MAX_TOKENS = 131072
 
 EMBED_BATCH_SIZE = 32
 RERANK_BATCH_SIZE = 8

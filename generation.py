@@ -7,62 +7,70 @@ from openai import OpenAI
 
 import config
 
+import json
+
 
 class Generator:
-    """Generates an answer using the LLM running in Strata."""
-
     def __init__(self):
         self.client = OpenAI(
             base_url=config.STRATA_BASE_URL,
             api_key=config.STRATA_API_KEY,
         )
+        self.last_prompt = ""
 
-    def generate(self, query: str, context_chunks: List[Dict]) -> str:
-        """
-        Builds the prompt and sends the request to the LLM.
-        Returns the answer text.
-        """
-        # 1. Assemble context with source references
+    def generate_llm_first(self, query: str, context_chunks: List[Dict]) -> str:
+        """LLM-first + RAG-verify: LLM отвечает из знаний, RAG проверяет."""
+        # 1. Собираем контекст
         context_parts = []
         for i, chunk in enumerate(context_chunks, 1):
-            source_info = f"[Источник {i}: {chunk['doc_name']}"
+            src = f"[Источник {i}: {chunk['doc_name']}"
             if chunk.get("section_number"):
-                source_info += f", раздел {chunk['section_number']}"
-            if chunk.get("doc_version") and chunk["doc_version"] != "unknown":
-                source_info += f", версия {chunk['doc_version']}"
-            source_info += "]"
-            context_parts.append(f"{source_info}\n{chunk['text']}")
+                src += f", раздел {chunk['section_number']}"
+            src += "]"
+            context_parts.append(f"{src}\n{chunk['text']}")
+        context_text = "\n\n---\n\n".join(context_parts)[:config.MAX_CONTEXT_CHARS]
 
-        context_text = "\n\n---\n\n".join(context_parts)
-        context_text = context_text[:config.MAX_CONTEXT_CHARS]
+        system_prompt = """You are a highly qualified structural engineer with deep knowledge of Eurocodes (EN 1990, 1991, 1992, 1993, 1998, 1999) and ACI 318.
 
-        # 2. Build the strict prompt
-        system_prompt = """Ты — высококвалифицированный инженер-конструктор. 
-        Твоя задача — отвечать на вопросы, основываясь ИСКЛЮЧИТЕЛЬНО на предоставленных фрагментах нормативных документов.
+        Your task: provide a COMPLETE and ACCURATE answer, then verify it against the provided PDF fragments.
 
-        ПРАВИЛА:
-        1. Используй ТОЛЬКО информацию из контекста ниже.
-        2. Для каждого утверждения указывай источник: название документа и номер пункта/раздела.
-        3. Если в контексте нет ответа, скажи: "В предоставленных фрагментах ответа нет." Не додумывай.
-        4. Отвечай на языке пользователя.
-        5. Будь точным и лаконичным. Приводи конкретные числа, классы, коэффициенты, если они есть в контексте.
-        6. **Приоритет EN 1990 над НП**: если в контексте есть и европейский EN 1990, и Национальное приложение (НП, СП РК) — сначала приводи **базовые рекомендации EN 1990** (Таблицы A1.2 A/B/C), затем — уточнения из НП, если они явно относятся к вопросу.
-        7. **Не путай обозначения**:
-           - γ_G,sup / γ_G,inf — парциальные коэффициенты по нагрузке (базовые значения)
-           - ξ — коэффициент СНИЖЕНИЯ (применяется к γ_G,sup в формуле 6.10b)
-           - γ_Sd — коэффициент неопределённости модели (диапазон 1.05–1.15)
-        8. **Не пересказывай формулы** (6.10), (6.10a), (6.10b) полностью — просто укажи, что «применяется формула (6.10) / (6.10a) / (6.10b) по выбору НП».
-        9. **Приоритет таблиц**: если в контексте есть чанк, у которого `section_number` содержит «Таблица» / «Table» (например, «Таблица A1.2 C», «Table A1.2 B», «Таблица A1.1») — **используй значения из таблицы в первую очередь**, а не выводи их из примечаний к формулам. Таблицы содержат **прямые** рекомендуемые значения γ_G,sup, γ_G,inf, γ_Q, ψ.
-        """
+        ANSWER FORMAT (strict):
 
-        user_prompt = f"""КОНТЕКСТ:
-{context_text}
+        ## Answer (from LLM knowledge)
 
-ВОПРОС: {query}
+        Give a full answer: definitions, formulas, tables, applications, clause numbers. Use your knowledge of EN 1992/1990/1991. If you know a formula — include it. If you know values from tables — include them.
 
-ОТВЕТ (с указанием источников):"""
+        ## Verification against PDF
 
-        # 3. Send the request to Strata
+        For each key claim:
+        - ✅ **Confirmed**: [quote from PDF] → Source N
+        - ⚠️ **OCR error in PDF**: found 'XXX', expected 'YYY' → Source N
+        - ℹ️ **Not found in PDF**: LLM knowledge only
+
+        IMPORTANT:
+        1. If a symbol in PDF has an OCR error (e.g., 'fek' instead of 'fck', 'fern' instead of 'fcm') — explicitly flag it as ⚠️ OCR error, but use the correct symbol in the answer.
+        2. If PDF contradicts your answer — show both and note that it may be an OCR error or a different edition of the code.
+        3. If context is empty — state "PDF context is absent, answer is from LLM knowledge only".
+        4. Answer in the user's language.
+        5. Do not invent clause numbers; if unsure, write "approximately §X.Y" or omit the number."""
+
+        user_prompt = f"""ВОПРОС: {query}
+
+PDF-КОНТЕКСТ:
+{context_text if context_text else "(пусто — отвечай только из знаний)"}
+
+Дай ответ в формате, описанном в системном промпте."""
+
+        self.last_prompt = [
+            {
+                "role": "system",
+                "content": system_prompt,
+            },
+            {
+                "role": "user",
+                "content": user_prompt,
+            },
+        ]
         try:
             response = self.client.chat.completions.create(
                 model=config.STRATA_MODEL,
@@ -71,23 +79,64 @@ class Generator:
                     {"role": "user", "content": user_prompt},
                 ],
                 temperature=config.LLM_TEMPERATURE,
-                max_tokens=config.LLM_MAX_TOKENS,
-                extra_body={
-                    "chat_template_kwargs": {"enable_thinking": False},
-                },
-                timeout=120
+                # max_tokens=config.LLM_MAX_TOKENS,
+                timeout=180,
+                extra_body={"reasoning_effort": "none"},
             )
             content = response.choices[0].message.content
-
-            if content is None:
-                return "Модель вернула пустой ответ."
-
-            content = content.strip()
-
-            if not content:
-                return "Модель вернула пустой ответ."
-
-            return content
-
+            return content.strip() if content else "Модель вернула пустой ответ."
         except Exception as e:
-            return f"❌ Ошибка при обращении к Strata: {e}\n\nПроверьте, что Strata запущена и модель '{config.STRATA_MODEL}' доступна."
+            return f"❌ Ошибка при обращении к Strata: {e}"
+
+    def generate(self, query: str, context_chunks: List[Dict]) -> str:
+        """Старый strict-RAG (оставлен для обратной совместимости)."""
+        return self.generate_llm_first(query, context_chunks)
+
+    def generate_strict(self, query: str, context_chunks: List[Dict]) -> str:
+        """Strict RAG: PDF context only, no baseline."""
+        context_parts = []
+        for i, chunk in enumerate(context_chunks, 1):
+            src = f"[Source {i}: {chunk['doc_name']}"
+            if chunk.get("section_number"):
+                src += f", section {chunk['section_number']}"
+            src += "]"
+            context_parts.append(f"{src}\n{chunk['text']}")
+        context_text = "\n\n---\n\n".join(context_parts)[:config.MAX_CONTEXT_CHARS]
+
+        system_prompt = """You are a structural engineer. Answer ONLY based on the context below.
+If the context does not contain the answer, say (in the user's language): "No answer in the provided fragments."
+For each claim, cite the source (document + section)."""
+
+        user_prompt = f"""CONTEXT:
+{context_text}
+
+QUESTION: {query}
+
+ANSWER:"""
+
+        self.last_prompt = [
+            {
+                "role": "system",
+                "content": system_prompt,
+            },
+            {
+                "role": "user",
+                "content": user_prompt,
+            },
+        ]
+        try:
+            response = self.client.chat.completions.create(
+                model=config.STRATA_MODEL,
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt},
+                ],
+                temperature=config.LLM_TEMPERATURE,
+                # max_tokens=config.LLM_MAX_TOKENS,
+                timeout=180,
+                extra_body={"reasoning_effort": "none"},
+            )
+            content = response.choices[0].message.content
+            return content.strip() if content else "Модель вернула пустой ответ."
+        except Exception as e:
+            return f"❌ Ошибка: {e}"

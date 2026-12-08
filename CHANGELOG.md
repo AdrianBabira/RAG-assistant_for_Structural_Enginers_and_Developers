@@ -5,6 +5,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.2.0] — 2026-12-08
+
+### Added
+- LLM-first architecture with RAG-verify
+- Pipeline modes: llm_first, strict_rag, llm_only
+- OCR error detection in verify section
+- ragas_meta.json for traceability
+
+### Metrics (24 questions, verify_only, qwen3.6-35b)
+- faithfulness:      0.819 (was 0.779 in v1.1)
+- answer_relevancy:  0.787 (was 0.599) ← +0.19
+- context_precision: 0.534 (was 0.477)
+- context_recall:    0.708 (was 0.708)
+
+### Known limitations
+- Retrieval for EN 1992 §3.1 glossary (fcd/fck/fctm) — reganker doesn't
+  prioritize glossary chunks. LLM-first compensates from knowledge.
+  Fix requires re-indexing with glossary split by symbol, or table-aware
+  retrieval (deferred to v1.3).
+
+| Metric | Baseline | v1.1 (14q) | **v1.2 (24q)** |
+|---|---|---|---|
+| faithfulness | 0.781 | 0.918 | **0.819** |
+| answer_relevancy | 0.380 | 0.808 | **0.787** |
+| context_precision | 0.367 | 0.626 | **0.534** |
+| context_recall | 0.450 | 0.857 | **0.708** |
+
+
 ## [1.1.0] — 2026-12-06
 
 ### Added

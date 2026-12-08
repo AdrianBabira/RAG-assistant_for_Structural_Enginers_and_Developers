@@ -42,12 +42,12 @@ and ACI 318. Questions include factual lookups ("γ_G for permanent actions in
 EN 1990"), table lookups ("classes in Table 3.1 EN 1992"), and conceptual
 questions ("types of design situations").
 
-| Metric | Baseline (v0.9) | v1.0 (12 q) | **v1.1 (14 q)** |
+| Metric | Baseline | v1.1 (14q) | **v1.2 (24q)** |
 |---|---|---|---|
-| faithfulness | 0.781 | 0.898 | **0.918** |
-| answer_relevancy | 0.380 | 0.811 | **0.808** |
-| context_precision | 0.367 | 0.655 | **0.626** |
-| context_recall | 0.450 | 0.792 | **0.857** |
+| faithfulness | 0.781 | 0.918 | **0.819** |
+| answer_relevancy | 0.380 | 0.808 | **0.787** |
+| context_precision | 0.367 | 0.626 | **0.534** |
+| context_recall | 0.450 | 0.857 | **0.708** |
 
 - **Baseline** — first working RAG (no dedup, no glossary filter, broken embedder)
 - **v1.0** — after dedup, GGUF pooling fix, boilerplate filter, prompt rewrite
